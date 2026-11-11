@@ -20,6 +20,11 @@
  *    nameRelativeToCRLIssuer distribution point, and CRL matching against
  *    such a distribution point must still work.
  *
+ *  - CVE-2026-107493 (1.1.1 port of upstream c8f6d04f8e): a failing
+ *    PEM_X509_INFO_read_bio() must leave the entries of a caller-supplied
+ *    stack alone and remove the ones it added.  Upstream's test, reading
+ *    its certificate from memory instead of a file.
+ *
  * This is an internal test because the deferred-name check looks at the
  * cached distribution points in struct x509_st.
  */
@@ -28,7 +33,9 @@
 #include <string.h>
 
 #include <openssl/crypto.h>
+#include <openssl/bio.h>
 #include <openssl/evp.h>
+#include <openssl/pem.h>
 #include <openssl/pkcs12.h>
 #include <openssl/x509.h>
 #include <openssl/x509v3.h>
@@ -398,6 +405,152 @@ static int test_crldp_relative_mismatch(void)
            && TEST_int_ne(err, X509_V_ERR_CERT_REVOKED);
 }
 
+/* CVE-2026-107493 */
+
+/*
+ * Counts the X509 objects that were tagged via X509_set_ex_data() and have
+ * since been freed, i.e. whose last reference was dropped.
+ */
+static int x509_ex_idx = -1;
+static int tagged_freed;
+
+static void tagged_free_cb(void *parent, void *ptr, CRYPTO_EX_DATA *ad,
+                           int idx, long argl, void *argp)
+{
+    if (ptr != NULL)
+        (*(int *)argp)++;
+}
+
+/* A memory BIO holding one self-signed certificate in PEM form. */
+static BIO *pem_cert_bio(void)
+{
+    EVP_PKEY *key = NULL;
+    X509_NAME *name = NULL;
+    X509 *cert = NULL;
+    BIO *mem = NULL;
+
+    if (!TEST_ptr(key = make_key())
+        || !TEST_ptr(name = make_name("Carry PEM Test", 0))
+        || !TEST_ptr(cert = make_cert(name, name, key, key, 1, 1, 0))
+        || !TEST_ptr(mem = BIO_new(BIO_s_mem()))
+        || !TEST_true(PEM_write_bio_X509(mem, cert))) {
+        BIO_free(mem);
+        mem = NULL;
+    }
+    X509_free(cert);
+    X509_NAME_free(name);
+    EVP_PKEY_free(key);
+    return mem;
+}
+
+/*
+ * Build the PEM input for one append test:
+ *
+ * 0: a single malformed certificate (valid PEM armour, invalid DER)
+ * 1: the certificate in |pem|, then a malformed certificate
+ * 2: the certificate in |pem| only
+ */
+static BIO *append_input(int idx, BIO *pem)
+{
+    static const char malformed[] = "-----BEGIN CERTIFICATE-----\n"
+                                    "MAA=\n"
+                                    "-----END CERTIFICATE-----\n";
+    BIO *mem = NULL;
+    char *data = NULL;
+    long len;
+
+    if (!TEST_ptr(mem = BIO_new(BIO_s_mem())))
+        return NULL;
+    if (idx != 0) {
+        if (!TEST_long_gt(len = BIO_get_mem_data(pem, &data), 0)
+            || !TEST_int_eq(BIO_write(mem, data, (int)len), (int)len))
+            goto err;
+    }
+    if (idx != 2 && !TEST_int_gt(BIO_puts(mem, malformed), 0))
+        goto err;
+    return mem;
+ err:
+    BIO_free(mem);
+    return NULL;
+}
+
+/*
+ * Appending to a caller-owned stack must leave the entries that were already
+ * in the stack alone when the append fails, and must roll back any entries
+ * added by the failed call.
+ *
+ * To check that the pre-existing entries are not freed, the test holds an
+ * extra reference on the first certificate in the stack.  After the call the
+ * stack must still own its reference, so dropping ours must not free the
+ * certificate, and freeing the stack afterwards must.
+ */
+static int test_PEM_X509_INFO_read_bio_append(int idx)
+{
+    BIO *pem = NULL, *in = NULL, *mem = NULL;
+    STACK_OF(X509_INFO) *sk = NULL, *ret;
+    X509 *held = NULL;
+    char *data = NULL;
+    long len;
+    int i, n0, tagged = 0, ok = 0;
+    int expect_ok = (idx == 2);
+
+    tagged_freed = 0;
+    if (!TEST_ptr(pem = pem_cert_bio())
+        || !TEST_long_gt(len = BIO_get_mem_data(pem, &data), 0)
+        || !TEST_ptr(in = BIO_new_mem_buf(data, (int)len))
+        || !TEST_ptr(sk = PEM_X509_INFO_read_bio(in, NULL, NULL, ""))
+        || !TEST_int_eq(n0 = sk_X509_INFO_num(sk), 1))
+        goto err;
+
+    /* Hold a tagged reference on the first certificate, if there is one. */
+    for (i = 0; i < n0; i++) {
+        X509_INFO *it = sk_X509_INFO_value(sk, i);
+
+        if (it->x509 != NULL) {
+            held = it->x509;
+            if (!TEST_true(X509_up_ref(held))
+                || !TEST_true(X509_set_ex_data(held, x509_ex_idx, held)))
+                goto err;
+            tagged = 1;
+            break;
+        }
+    }
+    if (!TEST_true(tagged))
+        goto err;
+
+    if (!TEST_ptr(mem = append_input(idx, pem)))
+        goto err;
+    ret = PEM_X509_INFO_read_bio(mem, sk, NULL, "");
+
+    if (expect_ok) {
+        if (!TEST_ptr_eq(ret, sk)
+            || !TEST_int_eq(sk_X509_INFO_num(sk), 2 * n0))
+            goto err;
+    } else {
+        if (!TEST_ptr_null(ret)
+            || !TEST_int_eq(sk_X509_INFO_num(sk), n0))
+            goto err;
+    }
+
+    /* Our reference must not have been the stack's last one. */
+    X509_free(held);
+    held = NULL;
+    if (!TEST_int_eq(tagged_freed, 0))
+        goto err;
+    sk_X509_INFO_pop_free(sk, X509_INFO_free);
+    sk = NULL;
+    if (!TEST_int_eq(tagged_freed, 1))
+        goto err;
+    ok = 1;
+ err:
+    X509_free(held);
+    sk_X509_INFO_pop_free(sk, X509_INFO_free);
+    BIO_free(in);
+    BIO_free(mem);
+    BIO_free(pem);
+    return ok;
+}
+
 int setup_tests(void)
 {
     ADD_ALL_TESTS(test_uni2utf8, OSSL_NELEM(uni2utf8_cases));
@@ -405,5 +558,10 @@ int setup_tests(void)
     ADD_TEST(test_crldp_names_deferred);
     ADD_TEST(test_crldp_relative_match);
     ADD_TEST(test_crldp_relative_mismatch);
+    x509_ex_idx = X509_get_ex_new_index(0, &tagged_freed, NULL, NULL,
+                                        tagged_free_cb);
+    if (!TEST_int_ge(x509_ex_idx, 0))
+        return 0;
+    ADD_ALL_TESTS(test_PEM_X509_INFO_read_bio_append, 3);
     return 1;
 }
