@@ -1,7 +1,7 @@
 # OpenSSL 1.1.1 continued — unofficial
 
 **Not affiliated with, endorsed by, or supported by the OpenSSL Project or the OpenSSL
-Corporation.** "OpenSSL" is their trademark. This repository only republishes their source, plus three
+Corporation.** "OpenSSL" is their trademark. This repository only republishes their source, plus five
 clearly marked changes, so that the post-1.1.1w 1.1.1 releases can be built, verified and reviewed in git.
 
 OpenSSL 1.1.1 reached end of public support with **1.1.1w** (September 2023). OpenSSL has since issued
@@ -17,10 +17,11 @@ or in OpenSSL's public git. The source of several of them is publicly redistribu
 |---|---|
 | `OpenSSL_1_1_1-continued` | OpenSSL's public `OpenSSL_1_1_1-stable` history. Then OpenSSL's own commits after 1.1.1w that are reachable by SHA in `openssl/openssl`, kept unchanged with their original authors and ids (1.1.1x, 1.1.1y and the first 1.1.1za fix). Then one commit per release: 1.1.1za, zb, zd, zf, zg, zh, zi, zj. |
 | `tarball/1.1.1zX` | The release commits on `OpenSSL_1_1_1-continued`. `git archive tarball/1.1.1zX` equals that release's tarball content, file for file. |
-| `1.1.1zj-carry` (default branch) | 1.1.1zj plus the three carried changes below, plus a distinct version text. |
-| `carry/1.1.1zj-jz1` | The current tagged carry release: 1.1.1zj plus carried changes 1, 7 and 8. Signed tag. |
+| `1.1.1zj-carry` (default branch) | 1.1.1zj plus the five carried changes below, plus a distinct version text. |
+| `carry/1.1.1zj-jz2` | The current tagged carry release: 1.1.1zj plus carried changes 1 and 7–10. Signed tag. |
+| `carry/1.1.1zj-jz1` | The first 1.1.1zj carry release: changes 1, 7 and 8. Signed tag. Move to `carry/1.1.1zj-jz2`. |
 | `1.1.1zi-carry` | The previous release branch: 1.1.1zi plus fixes 1–7. Not updated any more. |
-| `carry/1.1.1zi-jz3`, `-jz2`, `-jz1` | The 1.1.1zi carry releases: fixes 1–7, 1–6, and 1–2. Move to `carry/1.1.1zj-jz1`. |
+| `carry/1.1.1zi-jz3`, `-jz2`, `-jz1` | The 1.1.1zi carry releases: fixes 1–7, 1–6, and 1–2. Move to `carry/1.1.1zj-jz2`. |
 | `tools` | No OpenSSL code: the importer, the upstream watcher, pinned inputs (`releases.json`), keys, the ports audit and `RELEASING.md`. |
 
 1.1.1x, 1.1.1y, 1.1.1zc and 1.1.1ze have no public tarball. Their changes are contained in the next
@@ -32,19 +33,23 @@ available release commit.
 |---|---|---|---|---|---|---|
 | 1 | CVE-2025-69419, the alternate fix | cherry-pick of `4191043c36` (Bernd Edlinger), original author kept | OpenSSL's own code (3.0 branch); not in 1.1.1zj | — | `test_internal_carry` | reachable (BMP string and PKCS#12 friendlyName conversion) |
 | 7 | Not a CVE: on musl Linux, ARM capability detection reads `AT_HWCAP` instead of SIGILL probes | **fork-specific portability fix** (`crypto/armcap.c`); no OpenSSL release has it, master included | ours | — | a static musl test program with a wrapped `getauxval()` under qemu-user (arm and aarch64); run on two BCM63138 routers | glibc builds compile to the same object; affects static musl builds only |
-| 8 | CVE-2026-107496, EC key generation loops forever for a group order of 1 | backport of 4.0 `a8531368dd` (Jakub Zelenka; 3.5 `a0051cfe69`, master `a957a4bfc0`) | **unreviewed 1.1.1 backport** | — (OpenSSL's 1.1.1 fix will be in 1.1.1zk, scheduled for 1 Dec 2026 for its premium support customers only) | the upstream `ectest` case (hangs without the fix) | reachable only through `CMS_encrypt()` to a hostile EC certificate; in the stock rootfs only the `openssl` CLI imports it |
+| 8 | CVE-2026-107496, EC key generation loops forever for a group order of 1 | backport of 4.0 `a8531368dd` (Jakub Zelenka; 3.5 `a0051cfe69`, master `a957a4bfc0`) | **unreviewed 1.1.1 backport** | — (OpenSSL's 1.1.1 fix is in 1.1.1zk, for its premium support customers only) | the upstream `ectest` case (hangs without the fix) | reachable only through `CMS_encrypt()` to a hostile EC certificate; in the stock rootfs only the `openssl` CLI imports it |
+| 9 | CVE-2026-107493, `PEM_X509_INFO_read_bio()` frees the entries of a caller-supplied stack when reading fails, and the caller then frees them again | backport of 3.5 `c8f6d04f8e` (Viktor Dukhovni; 4.0 `0486dfadfe`, 4.1 `c57a5ccf0c`) | **unreviewed 1.1.1 backport** | — (OpenSSL's 1.1.1 fix is in 1.1.1zk, for its premium support customers only) | the upstream test in `test_internal_carry` (fails, then crashes, without the fix) | needs a caller that passes its own stack; OpenSSL's own callers pass NULL. In the stock rootfs the `openssl` CLI and one vendor library import the function; what that library passes was not examined |
+| 10 | CVE-2026-84786, a DANE client dereferences NULL when its TLSA records combine a PKIX usage with a DANE-TA(2) SPKI(1) Full(0) record and the server presents a self-signed certificate that is in the trust store | backport of 3.5 `1ad851363d` (Viktor Dukhovni; 4.0 `fecc9ee387`, 4.1 `a7e57082cc`) | **unreviewed 1.1.1 backport** | — (OpenSSL's 1.1.1 fix is in 1.1.1zk, for its premium support customers only) | the upstream `danetest` case (crashes without the fix) | needs an application that enables DANE; in the stock rootfs only the `openssl` CLI and the Lua TLS binding import the DANE API, and no stock script uses it |
 
-- **"Unreviewed 1.1.1 backport"** means that OpenSSL has not reviewed this code. It **will be replaced by
-  OpenSSL's code when 1.1.1zk source is public**: the `tools` watcher checks Amazon Linux 2 for an
+- **"Unreviewed 1.1.1 backport"** means that OpenSSL has not reviewed this code. Changes 8, 9 and 10 **will be
+  replaced by OpenSSL's code when 1.1.1zk source is public**: the `tools` watcher checks Amazon Linux 2 for an
   `openssl11` 1.1.1zk source RPM every week.
 - Change 8 keeps its original author. In 1.1.1 the loop is in `ec_key_simple_generate_key()`, which every
   built-in EC method uses; the error is `ECerr(EC_F_EC_KEY_GENERATE_KEY, EC_R_INVALID_GROUP_ORDER)`.
+- Changes 9 and 10 keep their original author and change the same lines as OpenSSL's 3.5, 4.0 and 4.1 commits.
+  In 1.1.1 the function of change 9 is `PEM_X509_INFO_read_bio()`; there is no `_ex` variant.
 - **Change 7:** without it, a static musl build probes NEON and the ARMv8 crypto instructions under a SIGILL
   handler and trusts the result. On a kernel built without VFP/NEON support (seen on BCM63138 routers running
   Linux 4.1), the probe passed on one core and failed on the other, and a process that later ran a NEON
   routine on the other core died with SIGILL. musl has had `getauxval()` since 1.1.0. glibc, Android and BSD
   builds are unchanged.
-- Drop 1 and 8 once an official 1.1.1 release with public source carries them. 7 stays until OpenSSL itself
+- Drop 1 and 8–10 once an official 1.1.1 release with public source carries them. 7 stays until OpenSSL itself
   reads `AT_HWCAP` on musl.
 
 ### Replaced by OpenSSL's code in 1.1.1zj
@@ -67,14 +72,22 @@ None of the differences is a flaw in OpenSSL's code. The fix-2 cases of our regr
 
 ## Version and ABI
 
-The carry release reports `OpenSSL 1.1.1zj-jz1  14 Nov 2026` (the 1.1.1zi carry releases reported
-`OpenSSL 1.1.1zi-jz3  12 Oct 2026`, `-jz2  3 Oct 2026` and `-jz1  30 Sep 2026`), so it can't be mistaken
-for OpenSSL's own 1.1.1zj.
+The carry release reports `OpenSSL 1.1.1zj-jz2  4 Dec 2026` (jz1 reported `OpenSSL 1.1.1zj-jz1  14 Nov 2026`; the
+1.1.1zi carry releases reported `OpenSSL 1.1.1zi-jz3  12 Oct 2026`, `-jz2  3 Oct 2026` and `-jz1  30 Sep 2026`),
+so it can't be mistaken for OpenSSL's own 1.1.1zj.
 `OPENSSL_VERSION_NUMBER` is 1.1.1zj's (0x1010123fL); the SONAMEs (`libssl.so.1.1`, `libcrypto.so.1.1`) and
 the symbol versions are unchanged, so it's a drop-in for 1.1.1 consumers.
 
 ## Tested
 
+- zj-jz2 (4 Dec 2026):
+  - `make test` on x86_64 (gcc 13) passes 161 recipes / 2667 tests; the new `danetest` case crashes without
+    change 10, and the new `test_internal_carry` cases fail and then crash without change 9;
+  - 32-bit ARM (cortex-a9, soft-float), the router's Configure options, under qemu-user with qemu's default
+    CPU and with `cortex-a9`: no failure beyond the same two cipher-order tests as jz1;
+  - the router build: `libssl.so.1.1` is byte-identical to jz1's and `libcrypto.so.1.1` has the same size;
+    abidiff against the jz1 router build reports no change in either library, the exports are jz1's, and the
+    qemu checks listed under jz1 give the same results.
 - zj-jz1 (14 Nov 2026):
   - `make test` on x86_64 (gcc 13) passes 161 recipes / 2667 tests, including `test_internal_carry`; the new
     `ectest` case hangs without change 8 and passes with it;
@@ -108,13 +121,14 @@ the symbol versions are unchanged, so it's a drop-in for 1.1.1 consumers.
 
 ## How to verify
 
-- **The release tag:** `git tag -v carry/1.1.1zj-jz1`, with an `allowed_signers` file holding the key
+- **The release tag:** `git tag -v carry/1.1.1zj-jz2`, with an `allowed_signers` file holding the key
   below (`git config gpg.ssh.allowedSignersFile allowed_signers`). The `tools` branch holds the file.
   - Signing key (SSH, ed25519): `SHA256:pNKgXGMFPyNsg5EwoECScta8iEzzAENElEkGvS/ZugU`
-- **The release tarball:** the release asset `openssl-1.1.1zj-jz1.tar.gz` is
-  `git archive --format=tar --prefix=openssl-1.1.1zj-jz1/ carry/1.1.1zj-jz1 | gzip -n -9`, sha256
-  `57facda29610d2f4964569c34df4ab9ba5536ab9121db18aa3264ceda7c82192`; `SHA256SUMS.sig` signs its
-  checksum. (`openssl-1.1.1zi-jz3.tar.gz`: `1c693f27e23a541cf649275bdffdbd0c70ae1dc6c4b215b798e9810c5c33578f`.) GitHub's automatic "Source code" archives use another prefix and aren't byte-stable.
+- **The release tarball:** the release asset `openssl-1.1.1zj-jz2.tar.gz` is
+  `git archive --format=tar --prefix=openssl-1.1.1zj-jz2/ carry/1.1.1zj-jz2 | gzip -n -9`, sha256
+  `0b1b55d6e5da7427995b7314a9d96021ca57f34df18a53ef0e9b0f06594f3bfb`; `SHA256SUMS.sig` signs its
+  checksum. (`openssl-1.1.1zj-jz1.tar.gz`: `57facda29610d2f4964569c34df4ab9ba5536ab9121db18aa3264ceda7c82192`;
+  `openssl-1.1.1zi-jz3.tar.gz`: `1c693f27e23a541cf649275bdffdbd0c70ae1dc6c4b215b798e9810c5c33578f`.) GitHub's automatic "Source code" archives use another prefix and aren't byte-stable.
 - **The release commits:** each tree comes from an Amazon Linux 2 `openssl11` source RPM. Their
   signatures check against Amazon's key `99E6 17FE 5DB5 27C0 D8BD 5F8E 11CF 1F95 C87F 5B1A`, which Amazon
   serves at `https://cdn.amazonlinux.com/_assets/11CF1F95C87F5B1A.asc` (a public keyserver gives the same key). OpenSSL publishes no signatures or
