@@ -57,15 +57,15 @@
   },
   "fork": {
    "info": {
-    "count": 18,
+    "count": 19,
     "heads": {
-     "HEAD": "8a8d49a96ab1c84d93db0b4e949760af74c97e69",
+     "HEAD": "f8e33c232e49021861b59673bae238b7dd572984",
      "refs/heads/1.1.1zi-carry": "cbd62180b7ddbffd0a2f88ac186c05b954fbd08d",
-     "refs/heads/1.1.1zj-carry": "8a8d49a96ab1c84d93db0b4e949760af74c97e69",
+     "refs/heads/1.1.1zj-carry": "f8e33c232e49021861b59673bae238b7dd572984",
      "refs/heads/ci": "cbd62180b7ddbffd0a2f88ac186c05b954fbd08d",
-     "refs/heads/tools": "1a86f979768f4f3ee0a7d33eda249ff5399fd1b2"
+     "refs/heads/tools": "99e0af1d7566ba12bf14777cc0202dc17ec3294e"
     },
-    "note": "reviewed 4 Dec 2026: secadv 20261201 (CVE-2026-120665, -120667, -123780, -120666) does not affect 1.1.1. Open since secadv 20261117 + 20261124: CVE-2026-107493 (PEM_X509_INFO_read_bio, caller-supplied stack) and CVE-2026-84786 (DANE client NULL deref), both Low, 1.1.1 fixed only in premium 1.1.1zk, not in carry/1.1.1zj-jz1; AL2 still 1.1.1zj. Expects the signed carry/1.1.1zj-jz1 tag (peeled a8e6a738) and tarball/1.1.1zj (peeled 5971c612)"
+    "note": "reviewed 4 Dec 2026: carry/1.1.1zj-jz2 (peeled 9b6fc2c0) adds unreviewed 1.1.1 backports of CVE-2026-107493 and CVE-2026-84786 (secadv 20261117, 20261124; OpenSSL's own 1.1.1 fixes are in premium 1.1.1zk, AL2 still 1.1.1zj). secadv 20261201 does not affect 1.1.1. Expects the signed tags carry/1.1.1zj-jz2 (peeled 9b6fc2c0), carry/1.1.1zj-jz1 (peeled a8e6a738) and tarball/1.1.1zj (peeled 5971c612)"
    },
    "key": {
     "refs": {
@@ -74,6 +74,7 @@
      "refs/tags/carry/1.1.1zi-jz2": "d952ab0f7d08d52ce12ee3177fe2b503e8263806",
      "refs/tags/carry/1.1.1zi-jz3": "c7dabe365ed846f9a2196a3c5cd55944d3586fb6",
      "refs/tags/carry/1.1.1zj-jz1": "a8e6a73820445f647002637b9930e7e36817724a",
+     "refs/tags/carry/1.1.1zj-jz2": "9b6fc2c031cca2ce26cb818310f4dbce6e6cad09",
      "refs/tags/tarball/1.1.1za": "071b845c8896455fd5f4071840b2bb2a44c287d4",
      "refs/tags/tarball/1.1.1zb": "47f2872e7d1d47b8e0cb895b637d24790bbf3eb4",
      "refs/tags/tarball/1.1.1zd": "b5c6edcf86eb59aa8362eb0822f07de422b29f6a",

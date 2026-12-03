@@ -107,7 +107,8 @@
    "refs/tags/carry/1.1.1zi-jz1": "b87631dacfb74cc044ba0955e3f0812b191e6450",
    "refs/tags/carry/1.1.1zi-jz2": "d952ab0f7d08d52ce12ee3177fe2b503e8263806",
    "refs/tags/carry/1.1.1zi-jz3": "c7dabe365ed846f9a2196a3c5cd55944d3586fb6",
-   "refs/tags/carry/1.1.1zj-jz1": "a8e6a73820445f647002637b9930e7e36817724a"
+   "refs/tags/carry/1.1.1zj-jz1": "a8e6a73820445f647002637b9930e7e36817724a",
+   "refs/tags/carry/1.1.1zj-jz2": "9b6fc2c031cca2ce26cb818310f4dbce6e6cad09"
   },
   "refs_note": "Commit ids; for an annotated tag the peeled commit. carry/1.1.1zi-jz2 is a signed annotated tag on d952ab0f (from U5). The 1.1.1*-carry branch heads move (README, CI) and are not pinned."
  },
@@ -192,6 +193,27 @@
     "CVE-2026-75806",
     "CVE-2026-84782"
    ]
+  },
+  {
+   "tag": "carry/1.1.1zj-jz2",
+   "commit": "9b6fc2c031cca2ce26cb818310f4dbce6e6cad09",
+   "tree": "30f432417ec89624999f64358643aa05f825f983",
+   "base": "tarball/1.1.1zj",
+   "version_text": "OpenSSL 1.1.1zj-jz2  4 Dec 2026",
+   "fixes": [
+    "CVE-2025-69419",
+    "CVE-2026-107496",
+    "CVE-2026-107493",
+    "CVE-2026-84786"
+   ],
+   "unreviewed_backports": [
+    "CVE-2026-107496",
+    "CVE-2026-107493",
+    "CVE-2026-84786"
+   ],
+   "fork_specific": [
+    "armcap: musl Linux reads AT_HWCAP with getauxval() (d43f7b03d on 1.1.1zj-carry, from e8b135f84); not a CVE, in no OpenSSL release"
+   ]
   }
  ],
  "carry_assets": {
@@ -212,6 +234,12 @@
    "asset": "openssl-1.1.1zj-jz1.tar.gz",
    "recipe": "git archive --format=tar --prefix=openssl-1.1.1zj-jz1/ carry/1.1.1zj-jz1 | gzip -n -9",
    "sha256": "57facda29610d2f4964569c34df4ab9ba5536ab9121db18aa3264ceda7c82192"
+  },
+  "carry/1.1.1zj-jz2": {
+   "prefix": "openssl-1.1.1zj-jz2",
+   "asset": "openssl-1.1.1zj-jz2.tar.gz",
+   "recipe": "git archive --format=tar --prefix=openssl-1.1.1zj-jz2/ carry/1.1.1zj-jz2 | gzip -n -9",
+   "sha256": "0b1b55d6e5da7427995b7314a9d96021ca57f34df18a53ef0e9b0f06594f3bfb"
   }
  }
 }

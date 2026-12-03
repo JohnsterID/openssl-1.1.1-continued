@@ -66,8 +66,11 @@ require signed commits.
    tests run again on the re-made tree. The asset hash is known only then (`git archive` records the version
    commit's id and time).
 7. CI green on the new branch. A new `1.1.1zX-carry` is a new branch, so push it directly (carry-ci runs on
-   `1.1.1*-carry`); `ci` holds the previous carry and moving it to a new base is not a fast-forward. Use `ci`
-   for later changes to the same carry branch. Push step 4's import before the branch, so that the branch
+   `1.1.1*-carry`); `ci` holds the previous carry and moving it to a new base is not a fast-forward. A later
+   release on the same carry branch (jz2 after jz1) is pushed to that branch in two parts: the fix commits and
+   the version commit first, then, once carry-ci is green and the tag is pushed (step 8), the README commit
+   that names the tag and the asset hash. `ci` can stand in for the first part only while it is an ancestor
+   of the carry branch. Push step 4's import before the branch, so that the branch
    push adds only signed commits (`1.1.1*-carry` requires them; the import commit is unsigned and its branch
    is outside that rule). Native and ARM `make test`, abidiff and the export tables against the previous
    carry.
@@ -86,7 +89,7 @@ require signed commits.
 - `git config gpg.format ssh`, `user.signingkey`, `commit.gpgSign true`, `tag.gpgSign true`.
 - Release tags are signed annotated tags. The tag message repeats the base release, the carried fixes and
   the asset's sha256.
-- The jz2 version commit `d952ab0f` stays unsigned: it is the hardware-tested object, and re-making it
+- The 1.1.1zi-jz2 version commit `d952ab0f` stays unsigned: it is the hardware-tested object, and re-making it
   would change its id and the asset hash. The signed tag covers it.
 - A rotated or compromised key: remove it on GitHub, publish the revocation and the new key in
   `keys/allowed_signers`, and re-sign the current release tags under new names only if needed (tags never
