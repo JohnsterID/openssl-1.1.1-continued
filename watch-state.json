@@ -3,12 +3,12 @@
  "sources": {
   "al2": {
    "info": {
-    "mirror": "https://cdn.amazonlinux.com/2/core/2.0/SRPMS/b74e59fb58d2043180b74ba4943991dbdcb87e828149737a6e1b85f7d100cacb/",
+    "mirror": "https://cdn.amazonlinux.com/2/core/2.0/SRPMS/231aa3b7cc77d10fd9fae0c5e61db95ce5e639e452d52c6664fa337cb74cd0af/",
     "newest": "1.1.1zj-1.amzn2.0.1",
     "newest_location": "../../../../../blobstore/0139fc06d61a96527f39d0f7be789a2466ed1f6ad029917df4281ca1bf3ce2b1/openssl11-1.1.1zj-1.amzn2.0.1.src.rpm",
     "newest_sha256": "0139fc06d61a96527f39d0f7be789a2466ed1f6ad029917df4281ca1bf3ce2b1",
-    "primary_sha256": "6a634464b791197767b635b7ce78d5616e42e3b7f7872ee40c9eca4655a0353e",
-    "repomd_revision": 1794442927
+    "primary_sha256": "af9b3f844198cd6349b2f8ac939eb064c493f36670cd81b7f00f505aeeb267c2",
+    "repomd_revision": 1795748103
    },
    "key": {
     "openssl11": [
@@ -59,13 +59,13 @@
    "info": {
     "count": 18,
     "heads": {
-     "HEAD": "cbd62180b7ddbffd0a2f88ac186c05b954fbd08d",
+     "HEAD": "8a8d49a96ab1c84d93db0b4e949760af74c97e69",
      "refs/heads/1.1.1zi-carry": "cbd62180b7ddbffd0a2f88ac186c05b954fbd08d",
      "refs/heads/1.1.1zj-carry": "8a8d49a96ab1c84d93db0b4e949760af74c97e69",
      "refs/heads/ci": "cbd62180b7ddbffd0a2f88ac186c05b954fbd08d",
-     "refs/heads/tools": "15d97d5b79192b06b451ef53e8a9f72ef32bdf73"
+     "refs/heads/tools": "1a86f979768f4f3ee0a7d33eda249ff5399fd1b2"
     },
-    "note": "reviewed 14 Nov 2026; expects the signed carry/1.1.1zj-jz1 tag (peeled a8e6a738) and tarball/1.1.1zj (peeled 5971c612)"
+    "note": "reviewed 4 Dec 2026: secadv 20261201 (CVE-2026-120665, -120667, -123780, -120666) does not affect 1.1.1. Open since secadv 20261117 + 20261124: CVE-2026-107493 (PEM_X509_INFO_read_bio, caller-supplied stack) and CVE-2026-84786 (DANE client NULL deref), both Low, 1.1.1 fixed only in premium 1.1.1zk, not in carry/1.1.1zj-jz1; AL2 still 1.1.1zj. Expects the signed carry/1.1.1zj-jz1 tag (peeled a8e6a738) and tarball/1.1.1zj (peeled 5971c612)"
    },
    "key": {
     "refs": {
@@ -109,17 +109,17 @@
   },
   "secadv": {
    "info": {
-    "count": 108,
+    "count": 111,
     "names_1_1_1": true
    },
    "key": {
-    "newest": "20261110.txt",
-    "sha256": "31f4c88950cd9cd310794a218361b787d293a940d2568f9f82334915ac54a402"
+    "newest": "20261201.txt",
+    "sha256": "f6ca8c3c4c64ca5e90ac52aca573f88366653b33d9a09bdac933e4a27b979b3c"
    }
   },
   "vulns111": {
    "info": {
-    "cve_count": 65,
+    "cve_count": 67,
     "newest_named": "1.1.1zk"
    },
    "key": {
@@ -188,6 +188,8 @@
      "CVE-2026-75806",
      "CVE-2026-77696",
      "CVE-2026-84782",
+     "CVE-2026-84786",
+     "CVE-2026-107493",
      "CVE-2026-107496"
     ],
     "versions": [
