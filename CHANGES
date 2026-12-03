@@ -7,6 +7,24 @@
  https://github.com/openssl/openssl/commits/ and pick the appropriate
  release branch.
 
+ Changes between 1.1.1zj-jz1 and 1.1.1zj-jz2 [4 Dec 2026]
+
+ *) PEM_X509_INFO_read_bio() no longer frees the entries of a
+    caller-supplied stack when reading fails: it removes and frees only
+    the entries it added. Freeing the stack afterwards freed the
+    caller's entries a second time.
+    (CVE-2026-107493)
+    [1.1.1 backport of Viktor Dukhovni's openssl-3.5 c8f6d04f8e; not
+    reviewed by OpenSSL]
+
+ *) A DANE client whose TLSA records combine PKIX-TA(0) or PKIX-EE(1)
+    with a DANE-TA(2) SPKI(1) Full(0) record no longer dereferences a
+    NULL pointer when the server presents a self-signed certificate that
+    is in the trust store.
+    (CVE-2026-84786)
+    [1.1.1 backport of Viktor Dukhovni's openssl-3.5 1ad851363d; not
+    reviewed by OpenSSL]
+
  Changes between 1.1.1zj and 1.1.1zj-jz1 [14 Nov 2026]
 
  *) EC key generation fails with EC_R_INVALID_GROUP_ORDER instead of
