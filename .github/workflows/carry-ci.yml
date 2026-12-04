@@ -91,7 +91,7 @@ jobs:
       ARM_TESTS: >-
         test_internal_asn1 test_internal_carry test_internal_ec test_internal_x509
         test_asn1_* test_bn test_dh test_rsa test_ec test_ecdsa test_evp test_evp_extra
-        test_rand test_x509 test_crl test_verify test_pkcs12 test_recordlen test_sslrecords
+        test_rand test_x509 test_crl test_verify test_dane test_pkcs12 test_recordlen test_sslrecords
         test_tls13* test_ssl_new
     steps:
       - name: install cross toolchain and qemu
