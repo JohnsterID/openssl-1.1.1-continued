@@ -26,8 +26,8 @@ require signed commits.
 | Change | Action |
 |---|---|
 | `al2`: a new `openssl11` version (newer than every reviewed one; next 1.1.1zk) | A new release: the next section. |
-| `al2`: a rebuild of a known version | Download and compare its tarball sha256 with `releases.json`; a different tarball needs a note. |
-| `secadv` / `vulns111` | Read the advisory. If it affects 1.1.1, decide: wait for the AL2 source, or backport from OpenSSL's public 3.x commit (labelled "unreviewed 1.1.1 backport", with a test). |
+| `al2`: a rebuild of a known version (`1.1.1zj-1.amzn2.0.2` after `…0.1`) | Not a new OpenSSL release: "A fix between two OpenSSL releases" below. |
+| `secadv` / `vulns111` | Read the advisory. If it affects 1.1.1, decide: wait for the AL2 source, or backport from OpenSSL's public 3.x commit (labelled "unreviewed 1.1.1 backport", with a test). A backport is released as in "A fix between two OpenSSL releases". |
 | `cpanel` | Compare their new patches with ours (`tools/ports_audit.py`); a semantic difference is a review item. |
 | `kzalewski` | Informational. |
 | `fork` | Expected after our own pushes: update the state with the push. Unexpected: investigate first. |
@@ -81,6 +81,35 @@ require signed commits.
    `watch-state.json` with them, and push `tools` last: tools CI compares `fork.refs` with the published refs
    and re-archives each carry tag, so it fails until steps 4–8 are pushed.
 9. Switch the default branch to `1.1.1zX-carry` (Settings → General). Update the README's ref table.
+
+## A fix between two OpenSSL releases (jz2, jz3, … on the same base)
+
+OpenSSL's version stays the same, so the base does too. `OpenSSL_1_1_1-continued` gets one commit per new OpenSSL
+release tarball and nothing else: **it, `tarball/1.1.1zX` and `releases` in `releases.json` do not change**. There is no
+import, no new carry branch and no new default branch (steps 3-5 and 9 above). The fix goes on the existing `1.1.1zX-carry` branch and becomes the next `carry/1.1.1zX-jzN`. The
+letter in the version is OpenSSL's; only the `jzN` is ours.
+
+1. **Where the fix comes from:**
+   - *An Amazon rebuild* (the RPM release changes, the version doesn't). Verify the source RPM as in steps 1 and 2 above
+     and compare its tarball with `releases.json`.
+     - The same tarball: the change is in the RPM's patches. Read the spec changelog and compare every new patch with the
+       carried changes: already carried (compare the library code, note the result in the README), not carried (a
+       candidate), or packaging only (ignore).
+     - Another tarball: compare the content. If only the archive bytes differ, note it in `releases.json`. If the content
+       differs, stop and decide: the published import and its tag never move.
+   - *An OpenSSL advisory* without public 1.1.1 source: backport the public 3.x commit.
+   - An advisory's "1.1.1 is not affected" is about OpenSSL's own assessment. Check our source too: 1.1.1zj has the code
+     of CVE-2026-121482, and Amazon fixed it.
+2. **The commits** on the carry branch, signed: the fix with its upstream author, saying where the 1.1.1 code comes from
+   and that OpenSSL has not reviewed it; a test that fails without the fix (ours in its own commit); the version commit
+   (`-jzN`, CHANGES), dated the publication day as in step 6; then the README. The other `.github`
+   commits are on the branch already.
+3. **Test and publish** as in steps 7 and 8, in the order for a later release on the same carry branch: the fixes and the
+   version commit, carry-ci green, the tag and the release, the README commit, `tools` last. If the 1.1.1 code was taken
+   from an Amazon patch, the carry's entry in `releases.json` pins the source RPM and the patch (`patch_sources`).
+4. **If nothing needs carrying,** commit only the reviewed `watch-state.json` to `tools`.
+
+When OpenSSL's next release has public source, step 5 above decides for each carried fix whether OpenSSL's code replaces it.
 
 ## Signing
 
