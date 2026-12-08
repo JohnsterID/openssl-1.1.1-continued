@@ -40,7 +40,7 @@ extern "C" {
  *  major minor fix final patch/beta)
  */
 # define OPENSSL_VERSION_NUMBER  0x1010123fL
-# define OPENSSL_VERSION_TEXT    "OpenSSL 1.1.1zj-jz2  4 Dec 2026"
+# define OPENSSL_VERSION_TEXT    "OpenSSL 1.1.1zj-jz3  8 Dec 2026"
 
 /*-
  * The macros below are to be used for shared library (.so, .dll, ...)
