@@ -19,11 +19,14 @@
  *    certificate's extensions must not build the full name of each
  *    nameRelativeToCRLIssuer distribution point, and CRL matching against
  *    such a distribution point must still work.
- *
  *  - CVE-2026-107493 (1.1.1 port of upstream c8f6d04f8e): a failing
  *    PEM_X509_INFO_read_bio() must leave the entries of a caller-supplied
  *    stack alone and remove the ones it added.  Upstream's test, reading
  *    its certificate from memory instead of a file.
+ *  - CVE-2026-121482 (Amazon Linux's 1.1.1 port of upstream 468c287cf4): the
+ *    full names of a certificate's relative distribution points are built
+ *    once for all candidate CRLs, and at most 16 of them.  Upstream's test
+ *    relies on an error reason and on calls that 1.1.1 does not have.
  *
  * This is an internal test because the deferred-name check looks at the
  * cached distribution points in struct x509_st.
@@ -71,7 +74,7 @@ static int test_uni2utf8(int idx)
 static const char *friendly_names[] = {
     "plain",
     "x\xe2\x82\xac",            /* x, EURO SIGN */
-    "\xe2\x82\xac" "x",         /* EURO SIGN, x */
+    ("\xe2\x82\xac" "x"),       /* EURO SIGN, x */
     "\xe2\x86\x92",             /* RIGHTWARDS ARROW */
 };
 
@@ -144,7 +147,35 @@ static DIST_POINT_NAME *relative_dpname(const char *cn)
     return dpn;
 }
 
-static int add_crldp(X509 *x, int ndp)
+/* A distribution point name that is a full name, a URI. */
+static DIST_POINT_NAME *uri_dpname(const char *uri)
+{
+    DIST_POINT_NAME *dpn = DIST_POINT_NAME_new();
+    GENERAL_NAME *gen = NULL;
+    ASN1_IA5STRING *ia5 = NULL;
+
+    if (dpn == NULL)
+        return NULL;
+    dpn->type = 0;
+    if ((dpn->name.fullname = sk_GENERAL_NAME_new_null()) == NULL
+        || (ia5 = ASN1_IA5STRING_new()) == NULL
+        || !ASN1_STRING_set(ia5, uri, -1)
+        || (gen = GENERAL_NAME_new()) == NULL)
+        goto err;
+    GENERAL_NAME_set0_value(gen, GEN_URI, ia5);
+    ia5 = NULL;
+    if (!sk_GENERAL_NAME_push(dpn->name.fullname, gen))
+        goto err;
+    return dpn;
+ err:
+    GENERAL_NAME_free(gen);
+    ASN1_IA5STRING_free(ia5);
+    DIST_POINT_NAME_free(dpn);
+    return NULL;
+}
+
+/* |nuri| distribution points with a URI, then |ndp| with a relative name */
+static int add_crldp(X509 *x, int nuri, int ndp)
 {
     CRL_DIST_POINTS *crldp = sk_DIST_POINT_new_null();
     char cn[32];
@@ -152,11 +183,16 @@ static int add_crldp(X509 *x, int ndp)
 
     if (crldp == NULL)
         return 0;
-    for (i = 0; i < ndp; i++) {
+    for (i = 0; i < nuri + ndp; i++) {
         DIST_POINT *dp = DIST_POINT_new();
 
-        BIO_snprintf(cn, sizeof(cn), "dp-%d", i);
-        if (dp == NULL || (dp->distpoint = relative_dpname(cn)) == NULL
+        if (i < nuri)
+            BIO_snprintf(cn, sizeof(cn), "http://crl.example/%d", i);
+        else
+            BIO_snprintf(cn, sizeof(cn), "dp-%d", i - nuri);
+        if (dp == NULL
+            || (dp->distpoint = i < nuri ? uri_dpname(cn)
+                                         : relative_dpname(cn)) == NULL
             || !sk_DIST_POINT_push(crldp, dp)) {
             DIST_POINT_free(dp);
             goto err;
@@ -185,7 +221,8 @@ static X509 *reparse(X509 *x)
 }
 
 static X509 *make_cert(X509_NAME *subject, X509_NAME *issuer, EVP_PKEY *pub,
-                       EVP_PKEY *signer, long serial, int is_ca, int ndp)
+                       EVP_PKEY *signer, long serial, int is_ca, int nuri,
+                       int ndp)
 {
     X509 *x = X509_new(), *ret = NULL;
     X509_EXTENSION *ext = NULL;
@@ -205,7 +242,7 @@ static X509 *make_cert(X509_NAME *subject, X509_NAME *issuer, EVP_PKEY *pub,
             || !X509_add_ext(x, ext, -1))
             goto err;
     }
-    if (ndp > 0 && !add_crldp(x, ndp))
+    if (nuri + ndp > 0 && !add_crldp(x, nuri, ndp))
         goto err;
     if (X509_sign(x, signer, EVP_sha256()) <= 0)
         goto err;
@@ -255,7 +292,8 @@ static int test_crldp_names_deferred(void)
 
     if (!TEST_ptr(key = make_key())
         || !TEST_ptr(name = make_name("crldp-many", 60))
-        || !TEST_ptr(x = make_cert(name, name, key, key, 1, 0, 400)))
+        || !TEST_ptr(x = make_cert(name, name, key, key, 1, 0, 0,
+                                   400)))
         goto err;
     X509_check_purpose(x, -1, 0);
     if (!TEST_int_eq(sk_DIST_POINT_num(x->crldp), 400))
@@ -284,8 +322,9 @@ static int test_crldp_names_deferred(void)
     return ok;
 }
 
+/* |idp_cn| NULL: no issuing distribution point, the CRL covers everything */
 static X509_CRL *make_crl(X509_NAME *issuer, EVP_PKEY *signer,
-                          const char *idp_cn, long revoked_serial)
+                          const char *idp_cn, long revoked_serial, int expired)
 {
     X509_CRL *crl = X509_CRL_new(), *ret = NULL;
     X509_REVOKED *rev = NULL;
@@ -299,9 +338,9 @@ static X509_CRL *make_crl(X509_NAME *issuer, EVP_PKEY *signer,
     if (crl == NULL
         || !X509_CRL_set_version(crl, 1)
         || !X509_CRL_set_issuer_name(crl, issuer)
-        || (t = X509_gmtime_adj(NULL, -3600L)) == NULL
+        || (t = X509_gmtime_adj(NULL, -7200L)) == NULL
         || !X509_CRL_set1_lastUpdate(crl, t)
-        || X509_gmtime_adj(t, 7 * 86400L) == NULL
+        || X509_gmtime_adj(t, expired ? -3600L : 7 * 86400L) == NULL
         || !X509_CRL_set1_nextUpdate(crl, t)
         || (rev = X509_REVOKED_new()) == NULL
         || (serial = ASN1_INTEGER_new()) == NULL
@@ -312,11 +351,13 @@ static X509_CRL *make_crl(X509_NAME *issuer, EVP_PKEY *signer,
         || !X509_CRL_add0_revoked(crl, rev))
         goto err;
     rev = NULL;
-    if ((idp = ISSUING_DIST_POINT_new()) == NULL
-        || (idp->distpoint = relative_dpname(idp_cn)) == NULL
-        || !X509_CRL_add1_ext_i2d(crl, NID_issuing_distribution_point, idp,
-                                  1, 0)
-        || !X509_CRL_sort(crl)
+    if (idp_cn != NULL
+        && ((idp = ISSUING_DIST_POINT_new()) == NULL
+            || (idp->distpoint = relative_dpname(idp_cn)) == NULL
+            || !X509_CRL_add1_ext_i2d(crl, NID_issuing_distribution_point,
+                                      idp, 1, 0)))
+        goto err;
+    if (!X509_CRL_sort(crl)
         || X509_CRL_sign(crl, signer, EVP_sha256()) <= 0
         || (len = i2d_X509_CRL(crl, &der)) <= 0)
         goto err;
@@ -333,13 +374,25 @@ static X509_CRL *make_crl(X509_NAME *issuer, EVP_PKEY *signer,
 }
 
 /*
- * A leaf whose only distribution point is the relative name "CN=dp-1"
- * under its issuer, checked against CRLs whose issuing distribution point
- * is the same or another relative name.  The matching CRL must find the
- * leaf revoked; the other one is out of scope.  This exercises the name
- * that is now built on demand during CRL matching.
+ * A leaf with relative distribution points "CN=dp-0", "CN=dp-1", ... under
+ * its issuer, checked against CRLs whose issuing distribution point is one
+ * of these or another relative name.  The matching CRL must find the leaf
+ * revoked; another one is out of scope.  This exercises the names that are
+ * built on demand during CRL matching.
  */
-static int verify_with_crl(const char *idp_cn, int *err)
+typedef struct {
+    int use;                    /* 0: end of the list */
+    const char *idp_cn;
+    int revokes;                /* lists the leaf's serial number */
+    int expired;
+} TEST_CRL;
+
+#define LEAF_SERIAL 7
+#define MAX_TEST_CRLS 4
+
+static int verify_with_crls(int nuri, int ndp, const TEST_CRL *given,
+                            const TEST_CRL *stored,
+                            X509_STORE_CTX_lookup_crls_fn lookup, int *err)
 {
     EVP_PKEY *cakey = NULL, *leafkey = NULL;
     X509_NAME *caname = NULL, *leafname = NULL;
@@ -348,21 +401,39 @@ static int verify_with_crl(const char *idp_cn, int *err)
     X509_STORE *store = NULL;
     X509_STORE_CTX *ctx = NULL;
     STACK_OF(X509_CRL) *crls = NULL;
-    int ok = 0;
+    int i, ok = 0;
 
     if (!TEST_ptr(cakey = make_key())
         || !TEST_ptr(leafkey = make_key())
         || !TEST_ptr(caname = make_name("Carry Test CA", 0))
         || !TEST_ptr(leafname = make_name("carry-leaf", 0))
-        || !TEST_ptr(ca = make_cert(caname, caname, cakey, cakey, 1, 1, 0))
-        || !TEST_ptr(leaf = make_cert(leafname, caname, leafkey, cakey, 7, 0,
-                                      2))
-        || !TEST_ptr(crl = make_crl(caname, cakey, idp_cn, 7))
+        || !TEST_ptr(ca = make_cert(caname, caname, cakey, cakey, 1, 1, 0, 0))
+        || !TEST_ptr(leaf = make_cert(leafname, caname, leafkey, cakey,
+                                      LEAF_SERIAL, 0, nuri, ndp))
         || !TEST_ptr(store = X509_STORE_new())
         || !TEST_true(X509_STORE_add_cert(store, ca))
-        || !TEST_ptr(crls = sk_X509_CRL_new_null())
-        || !TEST_true(sk_X509_CRL_push(crls, crl))
-        || !TEST_ptr(ctx = X509_STORE_CTX_new())
+        || !TEST_ptr(crls = sk_X509_CRL_new_null()))
+        goto err;
+    for (i = 0; i < MAX_TEST_CRLS && given[i].use; i++) {
+        if (!TEST_ptr(crl = make_crl(caname, cakey, given[i].idp_cn,
+                                     given[i].revokes ? LEAF_SERIAL : 99,
+                                     given[i].expired))
+            || !TEST_true(sk_X509_CRL_push(crls, crl)))
+            goto err;
+        crl = NULL;
+    }
+    for (i = 0; i < MAX_TEST_CRLS && stored[i].use; i++) {
+        if (!TEST_ptr(crl = make_crl(caname, cakey, stored[i].idp_cn,
+                                     stored[i].revokes ? LEAF_SERIAL : 99,
+                                     stored[i].expired))
+            || !TEST_true(X509_STORE_add_crl(store, crl)))
+            goto err;
+        X509_CRL_free(crl);
+        crl = NULL;
+    }
+    if (lookup != NULL)
+        X509_STORE_set_lookup_crls(store, lookup);
+    if (!TEST_ptr(ctx = X509_STORE_CTX_new())
         || !TEST_true(X509_STORE_CTX_init(ctx, store, leaf, NULL)))
         goto err;
     X509_STORE_CTX_set0_crls(ctx, crls);
@@ -372,7 +443,7 @@ static int verify_with_crl(const char *idp_cn, int *err)
     ok = 1;
  err:
     X509_STORE_CTX_free(ctx);
-    sk_X509_CRL_free(crls);
+    sk_X509_CRL_pop_free(crls, X509_CRL_free);
     X509_STORE_free(store);
     X509_CRL_free(crl);
     X509_free(leaf);
@@ -382,6 +453,16 @@ static int verify_with_crl(const char *idp_cn, int *err)
     EVP_PKEY_free(leafkey);
     EVP_PKEY_free(cakey);
     return ok;
+}
+
+/* Two distribution points, dp-0 and dp-1, and one CRL that revokes the leaf */
+static int verify_with_crl(const char *idp_cn, int *err)
+{
+    TEST_CRL given[MAX_TEST_CRLS] = { { 1, NULL, 1, 0 } };
+    static const TEST_CRL none[MAX_TEST_CRLS] = { { 0, NULL, 0, 0 } };
+
+    given[0].idp_cn = idp_cn;
+    return verify_with_crls(0, 2, given, none, NULL, err);
 }
 
 static int test_crldp_relative_match(void)
@@ -403,6 +484,92 @@ static int test_crldp_relative_mismatch(void)
               X509_verify_cert_error_string(err));
     return TEST_int_ne(err, X509_V_OK)
            && TEST_int_ne(err, X509_V_ERR_CERT_REVOKED);
+}
+
+/* CVE-2026-121482 */
+
+/*
+ * X509_V_ERR_UNSPECIFIED is the report for too many relative names.  They are
+ * only needed, and so only counted, for a CRL that has an issuing
+ * distribution point.
+ */
+static const struct {
+    const char *label;
+    int nuri, ndp;
+    TEST_CRL given[MAX_TEST_CRLS];      /* X509_STORE_CTX_set0_crls() */
+    TEST_CRL stored[MAX_TEST_CRLS];     /* X509_STORE_add_crl() */
+    int err;
+} crldp_limit_cases[] = {
+    { "16 relative names, the last one matches", 0, 16,
+      { { 1, "dp-15", 1, 0 } }, { { 0 } }, X509_V_ERR_CERT_REVOKED },
+    { "17 relative names", 0, 17,
+      { { 1, "dp-16", 1, 0 } }, { { 0 } }, X509_V_ERR_UNSPECIFIED },
+    { "17 relative names, the CRL is in the store", 0, 17,
+      { { 0 } }, { { 1, "dp-16", 1, 0 } }, X509_V_ERR_UNSPECIFIED },
+    { "17 relative names, after an expired CRL was kept as a near match", 0, 17,
+      { { 1, NULL, 0, 1 } }, { { 1, "dp-16", 1, 0 } },
+      X509_V_ERR_UNSPECIFIED },
+    { "17 relative names, a CRL without an issuing distribution point", 0, 17,
+      { { 1, NULL, 1, 0 } }, { { 0 } }, X509_V_ERR_CERT_REVOKED },
+    { "URIs do not count and do not shift the names; the third CRL matches",
+      20, 16,
+      { { 1, "dp-98", 0, 0 }, { 1, "dp-99", 0, 0 }, { 1, "dp-0", 1, 0 } },
+      { { 0 } }, X509_V_ERR_CERT_REVOKED },
+    { "the caller's CRL is out of scope, the one in the store matches", 1, 2,
+      { { 1, "dp-98", 0, 0 } }, { { 1, "dp-1", 1, 0 } },
+      X509_V_ERR_CERT_REVOKED },
+};
+
+static int test_crldp_limit(int idx)
+{
+    int err = -1;
+
+    TEST_info("%s", crldp_limit_cases[idx].label);
+    return verify_with_crls(crldp_limit_cases[idx].nuri,
+                            crldp_limit_cases[idx].ndp,
+                            crldp_limit_cases[idx].given,
+                            crldp_limit_cases[idx].stored, NULL, &err)
+           && TEST_int_eq(err, crldp_limit_cases[idx].err);
+}
+
+/*
+ * The store's CRLs are looked up after the caller's CRLs were scored, so the
+ * full names exist by now.  Changing the relative names in the certificate's
+ * extension cache shows whether they are built again: only names that were
+ * kept still match.
+ */
+static int lookups;
+
+static STACK_OF(X509_CRL) *lookup_after_rename(X509_STORE_CTX *ctx,
+                                               X509_NAME *nm)
+{
+    X509 *x = X509_STORE_CTX_get_current_cert(ctx);
+    int i;
+
+    lookups++;
+    for (i = 0; i < sk_DIST_POINT_num(x->crldp); i++) {
+        DIST_POINT_NAME *dpn = sk_DIST_POINT_value(x->crldp, i)->distpoint;
+        X509_NAME_ENTRY *ne = sk_X509_NAME_ENTRY_value(dpn->name.relativename,
+                                                       0);
+
+        if (!TEST_true(X509_NAME_ENTRY_set_data(ne, MBSTRING_ASC,
+                                                (unsigned char *)"renamed",
+                                                -1)))
+            return NULL;
+    }
+    return X509_STORE_CTX_get1_crls(ctx, nm);
+}
+
+static int test_crldp_names_reused(void)
+{
+    static const TEST_CRL given[MAX_TEST_CRLS] = { { 1, "dp-98", 0, 0 } };
+    static const TEST_CRL stored[MAX_TEST_CRLS] = { { 1, "dp-1", 1, 0 } };
+    int err = -1;
+
+    lookups = 0;
+    return verify_with_crls(0, 2, given, stored, lookup_after_rename, &err)
+           && TEST_int_eq(lookups, 1)
+           && TEST_int_eq(err, X509_V_ERR_CERT_REVOKED);
 }
 
 /* CVE-2026-107493 */
@@ -431,7 +598,7 @@ static BIO *pem_cert_bio(void)
 
     if (!TEST_ptr(key = make_key())
         || !TEST_ptr(name = make_name("Carry PEM Test", 0))
-        || !TEST_ptr(cert = make_cert(name, name, key, key, 1, 1, 0))
+        || !TEST_ptr(cert = make_cert(name, name, key, key, 1, 1, 0, 0))
         || !TEST_ptr(mem = BIO_new(BIO_s_mem()))
         || !TEST_true(PEM_write_bio_X509(mem, cert))) {
         BIO_free(mem);
@@ -558,6 +725,8 @@ int setup_tests(void)
     ADD_TEST(test_crldp_names_deferred);
     ADD_TEST(test_crldp_relative_match);
     ADD_TEST(test_crldp_relative_mismatch);
+    ADD_ALL_TESTS(test_crldp_limit, OSSL_NELEM(crldp_limit_cases));
+    ADD_TEST(test_crldp_names_reused);
     x509_ex_idx = X509_get_ex_new_index(0, &tagged_freed, NULL, NULL,
                                         tagged_free_cb);
     if (!TEST_int_ge(x509_ex_idx, 0))
